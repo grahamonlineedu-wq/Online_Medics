@@ -11,7 +11,7 @@ logger = logging.getLogger("online_medics")
 app = FastAPI(
     title="Online Medics API",
     version="0.1.0",
-    description="AI symptom triage for Nigeria. Not a diagnosis.",
+    description="Rule-based symptom triage for Nigeria. Not a diagnosis.",
     docs_url="/docs",
     redoc_url=None
 )
@@ -45,7 +45,6 @@ except Exception as e:
 class TriageRequest(BaseModel):
     text: str
     country: str = "NG"
-    language: str = "en"  # en, ha, yo, ig for v0.2
 
 class TriageResponse(BaseModel):
     triage_level: str  # self_care, see_doctor, emergency
@@ -54,18 +53,7 @@ class TriageResponse(BaseModel):
     disclaimer: str
     session_id: Optional[str] = None
 
-# Optional: Claude for rephrasing only - NEVER for diagnosis
-ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY")
-claude_client = None
-if ANTHROPIC_KEY:
-    try:
-        from anthropic import Anthropic
-        claude_client = Anthropic(api_key=ANTHROPIC_KEY)
-        logger.info("Claude client initialized for safe rephrasing only")
-    except ImportError:
-        logger.warning("anthropic package not installed. Skipping Claude.")
-
-# Optional: Neon Postgres for v0.2 user history
+# Optional: Neon Postgres for v0.2 user history - no Claude
 DATABASE_URL = os.environ.get("DATABASE_URL")
 db_engine = None
 if DATABASE_URL:
@@ -94,13 +82,14 @@ def run_rule_engine(text: str) -> dict:
         }
     
     # Check for emergency keywords first - Nigeria specific
-    emergency_terms = ["can't breathe", "chest pain", "unconscious", "bleeding heavily", "stiff neck", "worst headache"]
+    emergency_terms = ["can't breathe", "cannot breathe", "chest pain", "unconscious", 
+                       "bleeding heavily", "stiff neck", "worst headache", "seizure"]
     if any(term in text_lower for term in emergency_terms):
         logger.warning(f"Emergency keyword detected in: {text_lower[:50]}...")
         return {
             "triage_level": "emergency",
-            "advice": "EMERGENCY: Based on your description, seek immediate medical attention. Call 112 or go to National Hospital Abuja, LUTH Lagos, or nearest teaching hospital NOW. Do not drive yourself.",
-            "sources": ["NCDC Emergency Protocol"],
+            "advice": "EMERGENCY: Based on your description, seek immediate medical attention. Call 112 or go to National Hospital Abuja, LUTH Lagos, UCH Ibadan, or nearest teaching hospital NOW. Do not drive yourself.",
+            "sources": ["NCDC Emergency Protocol 2025"],
         }
     
     # Check structured rules
@@ -130,52 +119,26 @@ def run_rule_engine(text: str) -> dict:
         "sources": ["NCDC"],
     }
 
-def safe_rephrase_with_claude(advice_text: str) -> str:
-    """Only rephrase existing advice. Never generate new medical content."""
-    if not claude_client:
-        return advice_text
-    
-    try:
-        prompt = f"""Rephrase this medical triage advice for a Nigerian user in simple English. 
-        Keep all warnings. Keep 'Not medical advice. Emergency: 112'. 
-        Do NOT add new symptoms, diagnoses, or treatments.
-        Original: {advice_text}"""
-        
-        msg = claude_client.messages.create(
-            model="claude-3-haiku-20240307",
-            max_tokens=200,
-            temperature=0.0,  # Deterministic
-            messages=[{"role": "user", "content": prompt}]
-        )
-        return msg.content[0].text
-    except Exception as e:
-        logger.error(f"Claude rephrase failed: {e}")
-        return advice_text  # Fallback to original
-
 @app.get("/health")
 async def health_check():
     """Render health check + dependency status"""
     return {
         "status": "ok",
         "symptom_rules_loaded": len(SYMPTOM_DB),
-        "claude_enabled": claude_client is not None,
         "database_enabled": db_engine is not None,
+        "llm_enabled": False,  # No LLM in v0.1 for regulatory safety
         "version": "0.1.0"
     }
 
 @app.post("/v1/triage", response_model=TriageResponse)
 async def triage_endpoint(req: TriageRequest):
-    """Main triage endpoint. Deterministic rules first, LLM rephrase only."""
+    """Main triage endpoint. 100% deterministic rules. No LLM."""
     logger.info(f"Triage request: country={req.country}, text_length={len(req.text)}")
     
-    # Step 1: Run deterministic medical rules
+    # Run deterministic medical rules only
     result = run_rule_engine(req.text)
     
-    # Step 2: Optionally rephrase advice with Claude - never the triage_level
-    if claude_client and req.language == "en":
-        result["advice"] = safe_rephrase_with_claude(result["advice"])
-    
-    # Step 3: Always add disclaimer
+    # Always add disclaimer
     result["disclaimer"] = DISCLAIMER
     
     logger.info(f"Triage result: {result['triage_level']}")
@@ -183,4 +146,4 @@ async def triage_endpoint(req: TriageRequest):
 
 @app.get("/")
 async def root():
-    return {"message": "Online Medics API v0.1. See /docs for usage. Not for medical diagnosis."}
+    return {"message": "Online Medics API v0.1. Rule-based triage only. See /docs. Not for medical diagnosis."}
