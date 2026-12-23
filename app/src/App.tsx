@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import axios from 'axios'
 
-const API_URL = 'https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com/v1/triage'
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 function App() {
   const [text, setText] = useState('')
@@ -12,7 +12,7 @@ function App() {
     if (!text.trim()) return
     setLoading(true)
     try {
-      const res = await axios.post(API_URL, {text, country: 'NG'})
+      const res = await axios.post(`${API_URL}/v1/triage`, {text, country: 'NG'})
       setResult(res.data)
     } catch (e) {
       setResult({triage_level: 'error', advice: 'Network error. If emergency, call 112.', disclaimer: ''})
