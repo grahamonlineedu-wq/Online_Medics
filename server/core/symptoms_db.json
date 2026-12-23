@@ -1,0 +1,18 @@
+{
+  "chest pain": {
+    "red_flags": ["+shortness of breath", "+sweating", "+jaw pain"],
+    "action": "EMERGENCY: Possible heart attack. Call 112 or go to National Hospital Abuja now. Do not drive yourself."
+  },
+  "fever": {
+    "red_flags": ["+stiff neck", "+confusion", "+rash"],
+    "action": "EMERGENCY: Possible meningitis or Lassa fever. Seek immediate care."
+  },
+  "headache": {
+    "red_flags": ["+worst ever", "+fever", "+stiff neck"],
+    "action": "Seek urgent care if sudden severe or with fever. Malaria is common in Nigeria."
+  },
+  "diarrhea": {
+    "red_flags": ["+blood", "+dehydration", "+fever"],
+    "action": "Risk of cholera/typhoid. Seek care if bloody or signs of dehydration. Oral rehydration salts advised."
+  }
+}
